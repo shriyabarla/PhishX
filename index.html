@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Phishing Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0e14;
+      --surface:   #111520;
+      --surface2:  #181d2a;
+      --border:    rgba(255,255,255,0.07);
+      --border-hi: rgba(255,255,255,0.14);
+      --text:      #e8eaf0;
+      --muted:     #5a5f70;
+      --accent:    #4f8ef7;
+      --safe:      #29d98a;
+      --warn:      #f5a623;
+      --danger:    #f25c5c;
+      --mono:      'IBM Plex Mono', monospace;
+      --sans:      'DM Sans', sans-serif;
+      --radius:    10px;
+    }
+
+    [data-theme="light"] {
+      --bg:        #f0f2f7;
+      --surface:   #ffffff;
+      --surface2:  #f7f8fc;
+      --border:    rgba(0,0,0,0.08);
+      --border-hi: rgba(0,0,0,0.15);
+      --text:      #1a1d2e;
+      --muted:     #8a8fa0;
+      --accent:    #2563eb;
+      --safe:      #16a34a;
+      --warn:      #d97706;
+      --danger:    #dc2626;
+    }
+
+    html, body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.6;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(79,142,247,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(79,142,247,0.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none; z-index: 0;
+    }
+
+    [data-theme="light"] body::before { opacity: 0.4; }
+
+    .wrap { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 40px 24px 80px; }
+
+    /* ── Top bar ── */
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 36px; }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .badge { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; color: var(--accent); border: 1px solid rgba(79,142,247,0.25); border-radius: 99px; padding: 4px 12px; }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* Theme toggle */
+    .theme-toggle { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; padding: 6px 14px; font-size: 12px; font-family: var(--mono); color: var(--muted); cursor: pointer; display: flex; align-items: center; gap: 6px; transition: border-color 0.2s, color 0.2s; }
+    .theme-toggle:hover { border-color: var(--border-hi); color: var(--text); }
+
+    /* ── Header ── */
+    .header { margin-bottom: 32px; }
+    h1 { font-size: clamp(26px,5vw,38px); font-weight: 300; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 8px; }
+    h1 span { color: var(--accent); font-weight: 500; }
+    .subtitle { font-size: 14px; color: var(--muted); max-width: 440px; }
+
+    /* ── Stats dashboard ── */
+    .dashboard { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 28px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+    .stat-label { font-size: 11px; color: var(--muted); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .stat-value { font-size: 22px; font-weight: 500; color: var(--text); }
+    .stat-card.safe-card  .stat-value { color: var(--safe); }
+    .stat-card.phish-card .stat-value { color: var(--danger); }
+    .stat-card.susp-card  .stat-value { color: var(--warn); }
+
+    /* ── Input ── */
+    .input-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 6px 6px 18px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; transition: border-color 0.2s; }
+    .input-card:focus-within { border-color: var(--border-hi); }
+    .input-card input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-family: var(--mono); font-size: 13px; padding: 8px 0; min-width: 0; }
+    .input-card input::placeholder { color: var(--muted); }
+    .btn-analyze { background: var(--accent); color: #fff; border: none; border-radius: 7px; padding: 10px 22px; font-family: var(--sans); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: opacity 0.15s, transform 0.1s; }
+    .btn-analyze:hover  { opacity: 0.88; }
+    .btn-analyze:active { transform: scale(0.97); }
+    .btn-analyze:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Examples ── */
+    .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 28px; }
+    .examples-label { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .chip { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; cursor: pointer; transition: color 0.15s, border-color 0.15s; background: none; }
+    .chip:hover { color: var(--text); border-color: var(--border-hi); }
+
+    /* ── Scanner animation ── */
+    .scanner-wrap { display: none; margin-bottom: 20px; }
+    .scanner-wrap.active { display: block; }
+    .scanner-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; position: relative; overflow: hidden; }
+    .scanner-line { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: scanline 1.5s ease-in-out infinite; top: 0; }
+    @keyframes scanline { 0%{top:0;opacity:1} 100%{top:100%;opacity:0} }
+    .scanner-text { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-bottom: 12px; }
+    .scanner-steps { display: flex; flex-direction: column; gap: 6px; }
+    .scanner-step { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity 0.4s; }
+    .scanner-step.active { opacity: 1; color: var(--text); }
+    .scanner-step.done   { opacity: 0.5; color: var(--safe); }
+    .step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .scanner-step.active .step-dot { background: var(--accent); animation: pulse 1s infinite; }
+    .scanner-step.done   .step-dot { background: var(--safe); }
+
+    /* ── Result ── */
+    .result { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; animation: fadeUp 0.3s ease; margin-bottom: 20px; }
+    .result.show { display: block; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .result.safe     { border-color: rgba(41,217,138,0.25); box-shadow: 0 0 24px rgba(41,217,138,0.08); }
+    .result.suspicious { border-color: rgba(245,166,35,0.25); box-shadow: 0 0 24px rgba(245,166,35,0.08); }
+    .result.phishing { border-color: rgba(242,92,92,0.28); box-shadow: 0 0 24px rgba(242,92,92,0.1); }
+    .result-header { padding: 20px 24px; display: flex; align-items: flex-start; gap: 16px; border-bottom: 1px solid var(--border); }
+    .verdict-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+    .safe     .verdict-icon { background: rgba(41,217,138,0.12); }
+    .suspicious .verdict-icon { background: rgba(245,166,35,0.12); }
+    .phishing .verdict-icon { background: rgba(242,92,92,0.12); }
+    .verdict-text { flex: 1; min-width: 0; }
+    .verdict-label { font-size: 18px; font-weight: 500; margin-bottom: 3px; }
+    .safe       .verdict-label { color: var(--safe); }
+    .suspicious .verdict-label { color: var(--warn); }
+    .phishing   .verdict-label { color: var(--danger); }
+    .verdict-url { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .risk-section { padding: 18px 24px; border-bottom: 1px solid var(--border); }
+    .risk-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-family: var(--mono); margin-bottom: 8px; }
+    .risk-num { color: var(--text); font-weight: 500; }
+    .bar-track { height: 5px; background: rgba(255,255,255,0.06); border-radius: 99px; overflow: hidden; }
+    [data-theme="light"] .bar-track { background: rgba(0,0,0,0.08); }
+    .bar-fill { height: 100%; border-radius: 99px; width: 0%; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+    .safe       .bar-fill { background: var(--safe); }
+    .suspicious .bar-fill { background: var(--warn); }
+    .phishing   .bar-fill { background: var(--danger); }
+    .features { padding: 18px 24px; border-bottom: 1px solid var(--border); }
+    .features-title { font-size: 11px; color: var(--muted); font-family: var(--mono); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 14px; }
+    .feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: 8px; }
+    .feat-item { display: flex; align-items: center; gap: 9px; padding: 8px 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 7px; font-size: 12px; }
+    [data-theme="light"] .feat-item { background: rgba(0,0,0,0.03); }
+    .feat-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .feat-dot.ok      { background: var(--safe); }
+    .feat-dot.warn    { background: var(--warn); }
+    .feat-dot.bad     { background: var(--danger); }
+    .feat-dot.neutral { background: var(--muted); }
+    .feat-name { color: var(--muted); flex: 1; }
+    .feat-val  { color: var(--text); font-family: var(--mono); font-size: 11px; }
+
+    /* ── Badge notification popup ── */
+    .badge-popup { position: fixed; bottom: 32px; right: 32px; background: var(--surface); border: 1px solid var(--border-hi); border-radius: var(--radius); padding: 16px 20px; display: flex; align-items: center; gap: 14px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); z-index: 999; transform: translateY(100px); opacity: 0; transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1), opacity 0.3s; pointer-events: none; max-width: 320px; }
+    .badge-popup.show { transform: translateY(0); opacity: 1; }
+    .badge-popup-icon { font-size: 32px; flex-shrink: 0; }
+    .badge-popup-text { flex: 1; }
+    .badge-popup-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+    .badge-popup-desc  { font-size: 12px; color: var(--muted); }
+
+    /* ── Badges panel ── */
+    .badges-section { margin-top: 28px; }
+    .section-title { font-size: 11px; color: var(--muted); font-family: var(--mono); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 14px; }
+    .badges-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px,1fr)); gap: 10px; }
+    .badge-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 12px; text-align: center; transition: border-color 0.2s, transform 0.2s; }
+    .badge-card.earned { border-color: rgba(79,142,247,0.3); }
+    .badge-card.earned:hover { transform: translateY(-2px); border-color: rgba(79,142,247,0.5); }
+    .badge-card.locked { opacity: 0.4; filter: grayscale(1); }
+    .badge-icon { font-size: 28px; margin-bottom: 8px; }
+    .badge-name { font-size: 12px; font-weight: 500; color: var(--text); margin-bottom: 3px; }
+    .badge-desc { font-size: 11px; color: var(--muted); line-height: 1.4; }
+    .badge-earned-tag { font-size: 10px; font-family: var(--mono); color: var(--accent); margin-top: 6px; }
+
+    /* ── History ── */
+    .history { margin-top: 28px; }
+    .history-list { display: flex; flex-direction: column; gap: 6px; }
+    .history-item { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; transition: border-color 0.15s; }
+    .history-item:hover { border-color: var(--border-hi); }
+    .h-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .h-dot.safe       { background: var(--safe); }
+    .h-dot.suspicious { background: var(--warn); }
+    .h-dot.phishing   { background: var(--danger); }
+    .h-url { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .h-label { font-size: 11px; font-family: var(--mono); padding: 2px 8px; border-radius: 99px; }
+    .h-label.safe       { color: var(--safe);   background: rgba(41,217,138,0.1); }
+    .h-label.suspicious { color: var(--warn);   background: rgba(245,166,35,0.1); }
+    .h-label.phishing   { color: var(--danger); background: rgba(242,92,92,0.1); }
+
+    .error-msg { display: none; padding: 12px 16px; background: rgba(242,92,92,0.08); border: 1px solid rgba(242,92,92,0.2); border-radius: var(--radius); color: var(--danger); font-size: 13px; margin-bottom: 16px; }
+    .error-msg.show { display: block; }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 99px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="badge"><span class="badge-dot"></span>ML-powered · Ensemble</div>
+    </div>
+    <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn">☀ Light mode</button>
+  </div>
+
+  <!-- Header -->
+  <header class="header">
+    <h1>Phishing<br><span>URL Detector</span></h1>
+    <p class="subtitle">Analyze any URL using 5 ML models, blocklist detection, and 20 extracted features.</p>
+  </header>
+
+  <!-- Dashboard -->
+  <div class="dashboard">
+    <div class="stat-card">
+      <div class="stat-label">Total scanned</div>
+      <div class="stat-value" id="statTotal">0</div>
+    </div>
+    <div class="stat-card safe-card">
+      <div class="stat-label">Safe</div>
+      <div class="stat-value" id="statSafe">0</div>
+    </div>
+    <div class="stat-card phish-card">
+      <div class="stat-label">Phishing</div>
+      <div class="stat-value" id="statPhish">0</div>
+    </div>
+    <div class="stat-card susp-card">
+      <div class="stat-label">Suspicious</div>
+      <div class="stat-value" id="statSusp">0</div>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="input-card">
+    <input type="text" id="urlInput" placeholder="https://example.com" autocomplete="off" spellcheck="false"/>
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">Analyze</button>
+  </div>
+
+  <div class="examples">
+    <span class="examples-label">try:</span>
+    <button class="chip" onclick="setURL('http://paypal-secure-login.tk/verify?user=abc')">paypal-secure-login.tk</button>
+    <button class="chip" onclick="setURL('https://www.google.com')">google.com</button>
+    <button class="chip" onclick="setURL('https://amazon-account-suspended.net/confirm-now')">amazon-suspended.net</button>
+    <button class="chip" onclick="setURL('http://192.168.1.1/admin/login.php')">192.168.1.1/admin</button>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- Scanner animation -->
+  <div class="scanner-wrap" id="scannerWrap">
+    <div class="scanner-box">
+      <div class="scanner-line"></div>
+      <div class="scanner-text" id="scannerText">Initializing scan...</div>
+      <div class="scanner-steps">
+        <div class="scanner-step" id="step1"><span class="step-dot"></span>Checking blocklist database</div>
+        <div class="scanner-step" id="step2"><span class="step-dot"></span>Extracting 20 URL features</div>
+        <div class="scanner-step" id="step3"><span class="step-dot"></span>Running Random Forest model</div>
+        <div class="scanner-step" id="step4"><span class="step-dot"></span>Running XGBoost + LightGBM</div>
+        <div class="scanner-step" id="step5"><span class="step-dot"></span>Running CatBoost + SVM</div>
+        <div class="scanner-step" id="step6"><span class="step-dot"></span>Ensemble voting on results</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div class="result" id="result"></div>
+
+  <!-- Badges -->
+  <div class="badges-section">
+    <div class="section-title">Achievements</div>
+    <div class="badges-grid" id="badgesGrid"></div>
+  </div>
+
+  <!-- History -->
+  <div class="history" id="historyBox" style="display:none;">
+    <div class="section-title" style="margin-top:28px;">Recent checks</div>
+    <div class="history-list" id="historyList"></div>
+  </div>
+
+</div>
+
+<!-- Badge popup -->
+<div class="badge-popup" id="badgePopup">
+  <div class="badge-popup-icon" id="badgePopupIcon"></div>
+  <div class="badge-popup-text">
+    <div class="badge-popup-title" id="badgePopupTitle"></div>
+    <div class="badge-popup-desc"  id="badgePopupDesc"></div>
+  </div>
+</div>
+
+<script>
+// ── Theme ──────────────────────────────────────────────────────────────────
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('themeBtn').textContent = isDark ? '☽ Dark mode' : '☀ Light mode';
+  localStorage.setItem('theme', isDark ? 'light' : 'dark');
+}
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+  document.getElementById('themeBtn').textContent = saved === 'dark' ? '☀ Light mode' : '☽ Dark mode';
+})();
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+const stats = JSON.parse(localStorage.getItem('stats') || '{"total":0,"safe":0,"phishing":0,"suspicious":0}');
+function saveStats() { localStorage.setItem('stats', JSON.stringify(stats)); }
+function updateStatsUI() {
+  document.getElementById('statTotal').textContent = stats.total;
+  document.getElementById('statSafe').textContent  = stats.safe;
+  document.getElementById('statPhish').textContent = stats.phishing;
+  document.getElementById('statSusp').textContent  = stats.suspicious;
+}
+updateStatsUI();
+
+// ── Badges definition ──────────────────────────────────────────────────────
+const BADGES = [
+  { id: 'first_scan',      icon: '🔍', name: 'First Scan',       desc: 'Analyzed your first URL',              condition: () => stats.total >= 1 },
+  { id: 'ten_scans',       icon: '📊', name: 'Data Hungry',      desc: 'Analyzed 10 URLs',                     condition: () => stats.total >= 10 },
+  { id: 'fifty_scans',     icon: '🚀', name: 'Power User',       desc: 'Analyzed 50 URLs',                     condition: () => stats.total >= 50 },
+  { id: 'first_phish',     icon: '🎣', name: 'Phish Finder',     desc: 'Caught your first phishing URL',       condition: () => stats.phishing >= 1 },
+  { id: 'five_phish',      icon: '🛡️', name: 'Threat Hunter',    desc: 'Caught 5 phishing URLs',               condition: () => stats.phishing >= 5 },
+  { id: 'ten_phish',       icon: '⚔️', name: 'Cyber Guardian',   desc: 'Caught 10 phishing URLs',              condition: () => stats.phishing >= 10 },
+  { id: 'first_safe',      icon: '✅', name: 'All Clear',        desc: 'Verified your first safe URL',         condition: () => stats.safe >= 1 },
+  { id: 'ten_safe',        icon: '🌿', name: 'Trust Builder',    desc: 'Verified 10 safe URLs',                condition: () => stats.safe >= 10 },
+  { id: 'suspicious_eye',  icon: '👁️', name: 'Suspicious Mind',  desc: 'Found 3 suspicious URLs',              condition: () => stats.suspicious >= 3 },
+  { id: 'balanced',        icon: '⚖️', name: 'Balanced Analyst', desc: 'Scanned both safe & phishing URLs',    condition: () => stats.safe >= 1 && stats.phishing >= 1 },
+  { id: 'veteran',         icon: '🏆', name: 'Veteran Analyst',  desc: 'Analyzed 100 URLs total',              condition: () => stats.total >= 100 },
+  { id: 'paranoid',        icon: '🔐', name: 'Paranoid Mode',    desc: 'Found 20 phishing URLs',               condition: () => stats.phishing >= 20 },
+];
+
+const earnedBadges = JSON.parse(localStorage.getItem('earnedBadges') || '[]');
+
+function renderBadges() {
+  const grid = document.getElementById('badgesGrid');
+  grid.innerHTML = BADGES.map(b => {
+    const earned = earnedBadges.includes(b.id);
+    return `<div class="badge-card ${earned ? 'earned' : 'locked'}" title="${b.desc}">
+      <div class="badge-icon">${b.icon}</div>
+      <div class="badge-name">${b.name}</div>
+      <div class="badge-desc">${b.desc}</div>
+      ${earned ? '<div class="badge-earned-tag">✓ Earned</div>' : ''}
+    </div>`;
+  }).join('');
+}
+renderBadges();
+
+function checkBadges() {
+  let newlyEarned = [];
+  BADGES.forEach(b => {
+    if (!earnedBadges.includes(b.id) && b.condition()) {
+      earnedBadges.push(b.id);
+      newlyEarned.push(b);
+    }
+  });
+  localStorage.setItem('earnedBadges', JSON.stringify(earnedBadges));
+  renderBadges();
+
+  // Show popup for each new badge one at a time
+  if (newlyEarned.length > 0) {
+    showBadgePopup(newlyEarned[0]);
+  }
+}
+
+function showBadgePopup(badge) {
+  const popup = document.getElementById('badgePopup');
+  document.getElementById('badgePopupIcon').textContent  = badge.icon;
+  document.getElementById('badgePopupTitle').textContent = '🎉 Badge unlocked: ' + badge.name;
+  document.getElementById('badgePopupDesc').textContent  = badge.desc;
+  popup.classList.add('show');
+  setTimeout(() => popup.classList.remove('show'), 4000);
+}
+
+// ── Scanner animation ──────────────────────────────────────────────────────
+const SCAN_STEPS = ['step1','step2','step3','step4','step5','step6'];
+let scanInterval = null;
+
+function startScanner(url) {
+  const wrap = document.getElementById('scannerWrap');
+  wrap.classList.add('active');
+  document.getElementById('scannerText').textContent = 'Scanning: ' + url.slice(0,50) + (url.length > 50 ? '...' : '');
+
+  SCAN_STEPS.forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.remove('active','done');
+  });
+
+  let current = 0;
+  function tick() {
+    if (current > 0) document.getElementById(SCAN_STEPS[current-1]).classList.replace('active','done');
+    if (current < SCAN_STEPS.length) {
+      document.getElementById(SCAN_STEPS[current]).classList.add('active');
+      current++;
+    }
+  }
+  tick();
+  scanInterval = setInterval(tick, 300);
+}
+
+function stopScanner() {
+  clearInterval(scanInterval);
+  SCAN_STEPS.forEach(id => document.getElementById(id).classList.add('done'));
+  setTimeout(() => {
+    document.getElementById('scannerWrap').classList.remove('active');
+    SCAN_STEPS.forEach(id => document.getElementById(id).classList.remove('active','done'));
+  }, 500);
+}
+
+// ── Feature labels & helpers ───────────────────────────────────────────────
+const FEATURE_LABELS = {
+  url_length: 'URL length', hostname_length: 'Hostname length',
+  path_length: 'Path length', num_dots: 'Dots in hostname',
+  num_hyphens: 'Hyphens', num_query_params: 'Query params',
+  num_slashes: 'Slashes', has_https: 'HTTPS',
+  has_ip: 'IP as hostname', has_at_symbol: '@ symbol',
+  has_double_slash: 'Double slash', has_hex: 'Hex encoding',
+  has_suspicious_tld: 'Suspicious TLD', num_subdomains: 'Subdomains',
+  has_brand_in_subdomain: 'Brand in subdomain', has_phishing_keywords: 'Phishing keywords',
+  is_typosquatting: 'Typosquatting', has_subdomain_brand_trick: 'Subdomain trick',
+  is_url_shortener: 'URL shortener', has_homograph: 'Homograph attack',
+};
+
+const BAD_IF_ONE  = new Set(['has_ip','has_at_symbol','has_double_slash','has_hex','has_suspicious_tld','has_brand_in_subdomain','has_phishing_keywords','is_typosquatting','has_subdomain_brand_trick','is_url_shortener','has_homograph']);
+const GOOD_IF_ONE = new Set(['has_https']);
+
+function dotClass(key, val) {
+  if (BAD_IF_ONE.has(key))  return val ? 'bad' : 'ok';
+  if (GOOD_IF_ONE.has(key)) return val ? 'ok'  : 'bad';
+  const thresholds = { url_length:75, hostname_length:30, path_length:60, num_dots:4, num_hyphens:2, num_query_params:3, num_slashes:5, num_subdomains:2 };
+  if (key in thresholds) return val > thresholds[key] ? 'warn' : 'ok';
+  return 'neutral';
+}
+
+// ── History ────────────────────────────────────────────────────────────────
+const history = [];
+
+function addHistory(data) {
+  history.unshift(data);
+  if (history.length > 6) history.pop();
+  const box  = document.getElementById('historyBox');
+  const list = document.getElementById('historyList');
+  box.style.display = 'block';
+  list.innerHTML = history.map((d,i) => `
+    <div class="history-item" onclick="replayHistory(${i})">
+      <span class="h-dot ${d.verdict}"></span>
+      <span class="h-url">${d.url}</span>
+      <span class="h-label ${d.verdict}">${d.verdict}</span>
+    </div>`).join('');
+}
+
+function replayHistory(i) {
+  document.getElementById('urlInput').value = history[i].url;
+  renderResult(history[i]);
+}
+
+// ── Render result ──────────────────────────────────────────────────────────
+function renderResult(data) {
+  const { verdict, risk_score, url, features, gsb_note } = data;
+  const result = document.getElementById('result');
+  const icons  = { safe:'✓', suspicious:'⚠', phishing:'✕' };
+  const labels = { safe:'Safe', suspicious:'Suspicious', phishing:'Phishing' };
+
+  const featHTML = Object.entries(features || {}).map(([key, val]) => {
+    const label      = FEATURE_LABELS[key] || key;
+    const dc         = dotClass(key, val);
+    const displayVal = (typeof val === 'number' && val <= 1 && Number.isInteger(val))
+      ? (val ? 'yes' : 'no') : val;
+    return `<div class="feat-item">
+      <span class="feat-dot ${dc}"></span>
+      <span class="feat-name">${label}</span>
+      <span class="feat-val">${displayVal}</span>
+    </div>`;
+  }).join('');
+
+  const noteColor = gsb_note && !gsb_note.includes('Not in') ? 'var(--danger)' : 'var(--muted)';
+  const noteIcon  = gsb_note && !gsb_note.includes('Not in') ? '⚠' : '✓';
+  const noteHTML  = gsb_note ? `
+    <div style="padding:10px 24px;border-top:1px solid var(--border);
+                font-family:var(--mono);font-size:12px;color:${noteColor}">
+      ${noteIcon} ${gsb_note}
+    </div>` : '';
+
+  result.innerHTML = `
+    <div class="result-header">
+      <div class="verdict-icon">${icons[verdict]||'?'}</div>
+      <div class="verdict-text">
+        <div class="verdict-label">${labels[verdict]||verdict}</div>
+        <div class="verdict-url">${url}</div>
+      </div>
+    </div>
+    <div class="risk-section">
+      <div class="risk-row"><span>Risk score</span><span class="risk-num">${risk_score} / 100</span></div>
+      <div class="bar-track"><div class="bar-fill" id="barFill" style="width:0%"></div></div>
+    </div>
+    <div class="features">
+      <div class="features-title">Feature breakdown</div>
+      <div class="feat-grid">${featHTML}</div>
+    </div>
+    ${noteHTML}`;
+
+  result.className = `result show ${verdict}`;
+  setTimeout(() => { const b = document.getElementById('barFill'); if(b) b.style.width = risk_score+'%'; }, 50);
+  result.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+
+// ── Main analyze ───────────────────────────────────────────────────────────
+function setURL(url) { document.getElementById('urlInput').value = url; analyze(); }
+
+async function analyze() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return;
+
+  const btn      = document.getElementById('analyzeBtn');
+  const errorMsg = document.getElementById('errorMsg');
+  const result   = document.getElementById('result');
+
+  btn.disabled = true;
+  btn.textContent = 'Scanning...';
+  result.className = 'result';
+  errorMsg.className = 'error-msg';
+
+  startScanner(url);
+
+  try {
+    const res = await fetch('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Server error');
+    }
+
+    const data = await res.json();
+
+    stopScanner();
+    renderResult(data);
+    addHistory(data);
+
+    // Update stats
+    stats.total++;
+    stats[data.verdict] = (stats[data.verdict] || 0) + 1;
+    saveStats();
+    updateStatsUI();
+
+    // Check for new badges
+    checkBadges();
+
+  } catch(e) {
+    stopScanner();
+    errorMsg.textContent = e.message.includes('Failed to fetch')
+      ? 'Cannot reach server. Is app.py running on port 5000?'
+      : e.message;
+    errorMsg.classList.add('show');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyze';
+  }
+}
+
+document.getElementById('urlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') analyze();
+});
+</script>
+</body>
+</html>

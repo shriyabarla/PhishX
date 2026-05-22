@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+catboost_info/
+data/
+*.pkl
+*.png
+*.csv
+*.arff
